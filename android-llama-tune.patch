@@ -1,0 +1,107 @@
+--- a/examples/simple/simple.cpp
++++ b/examples/simple/simple.cpp
+@@ -2,15 +2,17 @@
+ #include <cstdio>
+ #include <cstring>
+ #include <string>
++#include <sys/resource.h>
+ #include <vector>
+
+ static void print_usage(int, char ** argv) {
+     printf("\nexample usage:\n");
+-    printf("\n    %s -m model.gguf [-n n_predict] [-ngl n_gpu_layers] [prompt]\n", argv[0]);
++    printf("\n    %s -m model.gguf [-n n_predict] [-ngl n_gpu_layers] [-t threads] [--no-mmap] [prompt]\n", argv[0]);
+     printf("\n");
+ }
+
+ int main(int argc, char ** argv) {
++    const auto t_process_start = ggml_time_us();
+     // path to the model gguf file
+     std::string model_path;
+     // prompt to generate text from
+@@ -19,6 +21,8 @@
+     int ngl = 99;
+     // number of tokens to predict
+     int n_predict = 32;
++    int threads = 0;
++    bool use_mmap = true;
+
+     // parse command line arguments
+
+@@ -44,6 +48,23 @@
+                     print_usage(argc, argv);
+                     return 1;
+                 }
++            } else if (strcmp(argv[i], "--no-mmap") == 0) {
++                use_mmap = false;
++            } else if (strcmp(argv[i], "-t") == 0) {
++                if (i + 1 >= argc) {
++                    print_usage(argc, argv);
++                    return 1;
++                }
++                try {
++                    threads = std::stoi(argv[++i]);
++                } catch (...) {
++                    print_usage(argc, argv);
++                    return 1;
++                }
++                if (threads < 1 || threads > 32) {
++                    print_usage(argc, argv);
++                    return 1;
++                }
+             } else if (strcmp(argv[i], "-ngl") == 0) {
+                 if (i + 1 < argc) {
+                     try {
+@@ -82,6 +103,7 @@
+
+     llama_model_params model_params = llama_model_default_params();
+     model_params.n_gpu_layers = ngl;
++    model_params.use_mmap = use_mmap;
+
+     llama_model * model = llama_model_load_from_file(model_path.c_str(), model_params);
+
+@@ -110,6 +132,10 @@
+     ctx_params.n_ctx = n_prompt + n_predict - 1;
+     // n_batch is the maximum number of tokens that can be processed in a single call to llama_decode
+     ctx_params.n_batch = n_prompt;
++    if (threads) {
++        ctx_params.n_threads = threads;
++        ctx_params.n_threads_batch = threads;
++    }
+     // enable performance counters
+     ctx_params.no_perf = false;
+
+@@ -162,6 +188,7 @@
+     // main loop
+
+     const auto t_main_start = ggml_time_us();
++    int64_t t_first_token = -1;
+     int n_decode = 0;
+     llama_token new_token_id;
+
+@@ -190,6 +217,9 @@
+                 return 1;
+             }
+             std::string s(buf, n);
++            if (n > 0 && t_first_token < 0) {
++                t_first_token = ggml_time_us();
++            }
+             printf("%s", s.c_str());
+             fflush(stdout);
+
+@@ -210,6 +240,15 @@
+     fprintf(stderr, "\n");
+     llama_perf_sampler_print(smpl);
+     llama_perf_context_print(ctx);
++    fprintf(stderr, "tune: mmap=%d threads=%d first_content_ms=%.2f wall_ms=%.2f\n",
++            use_mmap, llama_n_threads(ctx),
++            t_first_token < 0 ? -1.0 : (t_first_token - t_process_start) / 1000.0,
++            (t_main_end - t_process_start) / 1000.0);
++    struct rusage usage {};
++    if (getrusage(RUSAGE_SELF, &usage) == 0) {
++        fprintf(stderr, "tune: peak_rss_kib=%ld major_faults=%ld block_reads=%ld\n",
++                usage.ru_maxrss, usage.ru_majflt, usage.ru_inblock);
++    }
+     fprintf(stderr, "\n");
+
+     llama_sampler_free(smpl);

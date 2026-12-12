@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Ask the DragonBoard RF lab about a power amplifier load-pull sweep.">
+  <title>DragonBoard RF Lab</title>
+  <link rel="stylesheet" href="style.css">
+  <script src="chat.js" defer></script>
+</head>
+<body>
+  <main>
+    <header>
+      <div>
+        <p class="label">POWER AMPLIFIER LAB</p>
+        <h1>Ask the RF bench</h1>
+        <p class="description">Find the highest-efficiency load that meets your output-power target.</p>
+      </div>
+      <div class="mode" id="mode"></div>
+    </header>
+
+    <section class="panel" aria-label="Load-pull chat">
+      <div id="messages" role="log" aria-live="polite" aria-label="Messages">
+        <div class="welcome">
+          <h2>What operating point are you testing?</h2>
+          <p id="welcome"></p>
+        </div>
+      </div>
+      <div class="composer">
+        <div class="examples" aria-label="Example questions">
+          <button type="button" data-floor="-12">Find a matching load</button>
+          <button type="button" data-floor="-7">Try a higher output target</button>
+        </div>
+        <form id="chat">
+          <label for="question" class="sr-only">Load-pull question</label>
+          <input id="question" placeholder="Ask about a load-pull operating point…" maxlength="350" required>
+          <button type="submit" id="send">Send <span aria-hidden="true">↑</span></button>
+        </form>
+        <div class="composer-footer">
+          <label id="explain-option"><input id="explain" type="checkbox" checked> Explain the choice</label>
+          <span>Falcomm IHP ngspice sweep · 50 Ω reference</span>
+        </div>
+      </div>
+    </section>
+    <footer>
+      <span>DragonBoard 410c</span>
+      <a href="https://github.com/Solankineeraj03/dragonboard-rf-lab">Project source ↗</a>
+    </footer>
+  </main>
+</body>
+</html>

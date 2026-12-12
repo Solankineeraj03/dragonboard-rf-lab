@@ -1,0 +1,38 @@
+[
+  {
+    "id": "s11-return-loss",
+    "title": "Signed S11 log magnitude and positive return loss",
+    "terms": ["s11", "return loss", "reflected power", "reflection coefficient", "vswr"],
+    "answer_patterns": [
+      "^(what s|what is|explain) (the )?(difference|relationship) (between )?(signed )?s11.*return loss$",
+      "^(what s|what is|explain) (the )?(difference|relationship) (between )?return loss.*s11$",
+      "^(what s|what is|define|explain) (positive )?return loss( in db)?$",
+      "^(what s|what is|define|explain) s11( in db| log magnitude)?$"
+    ],
+    "text": "S11 is the complex reflection coefficient looking into port 1 with other ports matched. Its log magnitude in dB is 20 log10(|S11|). Positive-convention return loss is the negative of that dB value. With a passive device, -10 dB S11 means 10 dB return loss and 10% of incident power reflected. Power fraction is |S11| squared. A lower signed S11 reading and a higher positive return loss both indicate less reflection.",
+    "source": "https://helpfiles.keysight.com/csg/m9485a/tutorials/reflection_measurements.htm"
+  },
+  {
+    "id": "matching-shift",
+    "title": "Why the frequency of best match can move",
+    "terms": ["resonance", "matching network", "shift", "parasitics", "detuning", "best match"],
+    "answer_patterns": [
+      "^(what (could|can|would) cause|why (can|would|does)) (a )?matching network (to )?shift (its )?resonance$",
+      "^(what (could|can|would) cause|why (can|would|does)) (the )?(resonance (to )?shift|frequency of best match (to )?move)$",
+      "^(what causes|explain) (a )?(resonance shift|matching network detuning)$"
+    ],
+    "text": "Component values and tolerances, pad and trace parasitics, or altered device or fixture loading can move the frequency where the input looks best matched. Check repeatability at the same calibration plane and with the same sweep settings. Change one variable, then compare the complex S11 traces. Use impedance or phase evidence when identifying electrical resonance.",
+    "source": "https://www.silabs.com/documents/public/application-notes/an1495-optimizing-siw917-rf-performance.pdf#page=10"
+  },
+  {
+    "id": "vna-reference-plane",
+    "title": "VNA calibration reference plane",
+    "terms": ["vna", "calibration", "reference plane", "test cable", "open short load", "fixture"],
+    "answer_patterns": [
+      "^(what s|what is|define|explain|where is) (a |the )?(vna )?(calibration )?reference plane( of a vna)?$",
+      "^where (should|do) (i|you) calibrate (the |a |my )?vna$"
+    ],
+    "text": "For a one-port cable measurement, connect the short, open and load standards at the DUT end of the test cable. This establishes the calibration reference plane where you will attach the DUT. Keep the cable, adapters and sweep settings consistent, and verify the setup with a known load before comparing measurements.",
+    "source": "https://helpfiles.keysight.com/csg/B_Series_FieldFox_WebHelp/Chapter_6_Calibration_for_NA%2C_CAT%2C_and_VVM_Modes.htm"
+  }
+]

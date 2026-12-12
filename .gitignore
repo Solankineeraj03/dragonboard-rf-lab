@@ -1,0 +1,9 @@
+__pycache__/
+.DS_Store
+.env
+.env.*
+*.gguf
+*.h5
+*.sqlite
+*.sqlite-*
+*.pt
