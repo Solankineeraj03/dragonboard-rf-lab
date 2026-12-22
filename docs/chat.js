@@ -76,7 +76,7 @@ form.addEventListener("submit", async (event) => {
   if (!text || send.disabled) return;
   addMessage(text, "user");
   question.value = "";
-  const reply = addMessage("Checking the operating point…", "reply");
+  const reply = addMessage(live ? "Checking the board. A fresh simulation may take longer…" : "Checking the operating point…", "reply");
   send.disabled = true;
   examples.forEach((button) => { button.disabled = true; });
   try {

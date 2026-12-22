@@ -156,6 +156,13 @@ class CLITest(unittest.TestCase):
                 self.assertIsNone(auth)
                 self.assertEqual(payload["max_tokens"], 32)
                 self.assertEqual(payload["model"], "smollm2")
+                self.assertEqual(payload["chat_template_kwargs"], {"enable_thinking": False})
+
+                server.calls.clear()
+                weak = "What is the noise figure of a cascade of amplifiers with VSWR concerns?"
+                result = self.run_cli("--offline", weak, **config)
+                self.assertEqual(result.returncode, 1, result.stderr)
+                self.assertEqual(server.calls, [], "one shared term must not reach the board model")
 
                 server.answers["smollm2"] = "INSUFFICIENT_EVIDENCE"
                 server.calls.clear()

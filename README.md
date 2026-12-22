@@ -2,6 +2,23 @@
 
 Build an **RF bench assistant that runs on the DragonBoard**. The board owns RF calculations, notes, first-pass LLM generation and, in the sweep milestone, file import and comparison. It returns a direct note if its own model cannot explain a question the note answers. An unanswered question can go to the Mac and finally the RTX host when you configure those fallbacks.
 
+## Measured results on the DragonBoard 410c
+
+Four model checkpoints generated text on the board's Cortex-A53 CPU under Android 6.0.1 with 1 GB of installed RAM. The December 11 tests used short RF prompts and the December 16 Qwen3.5 test used a headless benchmark and a persistent server.
+
+| Board model | GGUF size | Measured generation throughput | RF answer quality |
+|---|---:|---|---|
+| SmolLM2-135M-Instruct Q4_K_M | 105 MB | 9.87–10.73 tok/s | 0/2 matched questions |
+| Qwen2.5-0.5B-Instruct Q4_K_M | 398 MB | 0.31–0.34 tok/s mmap; 4.42–4.78 tok/s eager | 2/2 matched questions |
+| Qwen3-0.6B IQ3_XXS | 346 MB | 3.41–3.43 tok/s | 1/2 matched questions |
+| Qwen3.5-0.8B Q4_0 | 507 MB | 4.00 tok/s headless `tg32`; 3.97 tok/s warm RF request | 3 clean correct answers on 6 model calls; seventh CLI question gated |
+
+For Qwen2.5, eager weight loading reduced one matched answer from **47.15 s to 14.58 s**, with peak RSS increasing from 377 to 422 MiB. The Qwen3.5 persistent headless server processed a 64-token synthetic prompt at 14.85 tok/s using four threads. Its shorter warm RF request completed in 8.66 s after the server had loaded.
+
+[Full benchmark report](benchmarks/dragonboard-410c.md) includes per-question throughput, latency, memory, page faults, failures, model provenance, and the replay commands. The figures describe different workloads and operating conditions.
+
+## Project overview
+
 The first milestone is a sourced LLM answer generated on the DragonBoard with the network disconnected. The first instrument milestone uses simulated or borrowed `.s1p` files. A physical VNA becomes useful once you want to measure a real device under test (DUT).
 
 The PA load-pull demo connects the board to the Falcomm project. It selects a simulated load from a local dataset for a given frequency, drive, supply, and minimum output power. Qwen can explain the selection on the board.
@@ -22,6 +39,14 @@ python3 serve_rf_chat.py --board BOARD_IP:5555
 ```
 
 Open **http://127.0.0.1:8765** and try **Find a matching load**. The Python server forwards the four numeric query fields to the existing board script. SQLite selects the load on the board, and the optional Qwen explanation also runs there. The server binds to loopback. The GitHub Pages version uses the recorded cases and runs entirely in the visitor's browser.
+
+To automatically fill missing operating points, start the local server with a Falcomm checkout that has the IHP dataset, Python environment, ngspice build, and pinned model files installed:
+
+```sh
+python3 serve_rf_chat.py --board BOARD_IP:5555 --falcomm-root "$HOME/Falcomm"
+```
+
+The board checks its saved data first. On a missing point, the Mac simulates a set of loads using ngspice and the same IHP testbench as the saved sweep. The Falcomm ensemble can guide candidate selection within its training domain. Outside that domain the search goes directly to ngspice. The simulator determines the ranking inputs in both cases. The new converged rows and their provenance go into the board's SQLite cache, and the board reruns the lookup and optional explanation. Subsequent questions at that operating point can use those rows immediately.
 
 ## 1. Mac · verify the CLI before deployment
 
@@ -62,7 +87,7 @@ ip -4 addr show
 
 **Verified on this DragonBoard on December 11, 2026.** The installed OS is Android 6.0.1 with `arm64-v8a` support and a working ADB shell over Wi-Fi. SmolLM2-135M-Instruct Q4_K_M generated text locally using a CPU-only `llama-simple` build from llama.cpp `b7898`. The build used Android NDK r27d, Android API 23, and the ARMv8-A baseline. The upstream Android binary inspected for this test targets API 28. [llama.cpp release](https://github.com/ggml-org/llama.cpp/releases/tag/b7898), [Android NDK release](https://github.com/android/ndk/releases/tag/r27d), [model and checksum](https://huggingface.co/bartowski/SmolLM2-135M-Instruct-GGUF/blob/main/SmolLM2-135M-Instruct-Q4_K_M.gguf)
 
-From the Android shell, rerun the deployed check with `sh /data/local/tmp/rf-lab-smoke-0MgKfr/describe-return-loss.sh`. A prompt with one worked example produced “It indicates a better impedance match and less reflected power.” llama.cpp reported 12.24 generated tokens per second and 5.05 seconds total for that run. Simpler prompts produced factual errors, including a flipped return-loss sign, so the calculator remains the source for exact values. Wi-Fi carried the ADB commands during the test. The full CLI through the Android runtime and the physically disconnected demo remain to be tested. [RF note source](https://helpfiles.keysight.com/csg/m9485a/tutorials/reflection_measurements.htm)
+From the Android shell, rerun the deployed check with `sh /data/local/tmp/rf-lab-smoke-0MgKfr/describe-return-loss.sh`. A prompt with one worked example produced “It indicates a better impedance match and less reflected power.” llama.cpp reported 12.24 generated tokens per second and 5.05 seconds total for that run. Simpler prompts produced factual errors, including a flipped return-loss sign, so the calculator remains the source for exact values. Wi-Fi carried the ADB commands during the test. On December 16, the full CLI was exercised against a persistent Qwen3.5 Android server through ADB forwarding. [RF note source](https://helpfiles.keysight.com/csg/m9485a/tutorials/reflection_measurements.htm)
 
 #### Quantized Qwen results on Android
 
@@ -105,6 +130,12 @@ adb -s "$board" shell sh "$runner" qwen mmap 4 loss
 adb -s "$board" shell sh "$runner" qwen eager 4 loss
 adb -s "$board" shell "RF_TUNE_LIVE=1 sh '$runner' qwen eager 4 compact"
 ```
+
+#### Headless Qwen3.5-0.8B Q4_0
+
+On December 16, a newer llama.cpp build at `c4b6890` ran Qwen3.5-0.8B Q4_0 (507 MB) with Android's framework stopped. With eager loading, the synthetic `pp64` and `tg32` tests measured 11.36 and 3.27 tok/s with three threads, and 14.85 and 4.00 tok/s with four threads. A persistent four-thread server also returned a correct 15-token RF explanation in an 8.66-second warm request at 3.97 decode tok/s. Its sampled RSS after that request was about 649 MiB.
+
+The [headless benchmark](board/bench-headless.sh) and [server startup](board/serve.sh) scripts record the working configuration. Stopping the framework frees memory, and the server adjusts its low-memory-killer score after an earlier request was killed. These scripts require root and alter Android's running state. The [full benchmark report](benchmarks/dragonboard-410c.md#december-16--qwen35-headless-benchmark) records the observed failures, throughput, seven-question CLI check, and recovery and replay instructions.
 
 #### Falcomm PA load-pull demo
 
@@ -303,11 +334,14 @@ Generate two simulated one-port sweeps on an 80–120 MHz grid at 100 kHz spacin
 
 Borrow an instrument before committing to a band and accuracy requirement. NanoRFE advertises **50 kHz–4.4 GHz** for the NanoVNA V2 Plus4, with dynamic range dependent on frequency and averaging. Verify instrument-specific limits and data export on your Mac before buying. NanoVNA-Saver supports Touchstone exports. A receive-only SDR is an optional project for local spectrum occupancy. At 2.4 MS/s with 8-bit I and 8-bit Q, raw capture is about **17.3 GB/hour**. The board's two USB-A ports share one USB 2.0 upstream connection. For that experiment, measure dropped samples, save bounded captures to external storage, and send FFT or occupancy summaries over the network. USB Ethernet can help isolate 2.4 GHz measurements from the board's Wi-Fi traffic. [NanoRFE specifications](https://nanorfe.com/nanovna-v2.html), [NanoVNA-Saver](https://github.com/NanoVNA-Saver/nanovna-saver), [RTL-SDR V4 guide](https://www.rtl-sdr.com/V4/), [DragonBoard hardware manual](https://www.96boards.org/documentation/consumer/dragonboard/dragonboard410c/hardware-docs/hardware-user-manual.md.html)
 
-### Which models to run
+### Model selection and future experiments
 
 | Role | Model | Why try it |
 |---|---|---|
 | DragonBoard baseline | [SmolLM2-135M-Instruct Q4_K_M](https://huggingface.co/bartowski/SmolLM2-135M-Instruct-GGUF/blob/main/SmolLM2-135M-Instruct-Q4_K_M.gguf) | 105 MB GGUF from a third-party quantizer. Start with short answers grounded in a supplied note. |
+| DragonBoard PA chat | [Qwen2.5-0.5B-Instruct Q4_K_M](https://huggingface.co/bartowski/Qwen2.5-0.5B-Instruct-GGUF) | Measured 4.42–4.78 decode tok/s with eager loading and correct answers to both matched RF prompts. |
+| DragonBoard lower-bit experiment | [Qwen3-0.6B IQ3_XXS](https://huggingface.co/bartowski/Qwen_Qwen3-0.6B-GGUF) | Measured 3.41–3.43 decode tok/s and one correct answer out of two matched RF questions. |
+| DragonBoard persistent server | [Qwen3.5-0.8B Q4_0](https://huggingface.co/unsloth/Qwen3.5-0.8B-GGUF/tree/6ab461498e2023f6e3c1baea90a8f0fe38ab64d0) | Verified with the Android framework stopped, at 4.00 tok/s in the four-thread generation benchmark. |
 | DragonBoard challenger | [LFM2.5-350M Q4_0](https://huggingface.co/LiquidAI/LFM2.5-350M-GGUF) | Test whether the larger model answers a greater share of local questions while staying within the measured working-memory and latency budgets. |
 | Mac fallback | [Qwen3-4B-Instruct-2507 Q4_K_M](https://huggingface.co/unsloth/Qwen3-4B-Instruct-2507-GGUF) | Use the direct-answer model for the longer or less structured questions the board leaves unanswered. |
 | Optional RTX API smoke test | [Qwen2.5-1.5B-Instruct](https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct) | Quick way to validate vLLM routing if you enable the RTX tier. |
@@ -340,4 +374,4 @@ Measure p50 and p95 end-to-end latency with warm and cold runs labeled, plus pea
 
 ## Verification status
 
-The physical DragonBoard boot, Wi-Fi ADB connection, and local SmolLM2 inference on Android 6.0.1 were verified on the hardware. The CLI's board → Mac → RTX routing and offline behavior were exercised with loopback HTTP mocks on the Mac. Live CLI integration with the Android runtime, Mac fallback inference, and RTX serving remain to be verified.
+The physical DragonBoard boot, Wi-Fi ADB connection and four local LLM checkpoints have recorded hardware results. Live PA chat and the December 16 headless Qwen3.5 CLI were verified through the board's Android runtime over ADB. The PA chat also exercised the ensemble-guided and direct ngspice searches on the Mac, followed by on-board caching. The CLI's board → Mac → RTX routing and offline behavior were exercised with loopback HTTP mocks on the Mac. See the [benchmark report](benchmarks/dragonboard-410c.md) for the measured configurations and remaining evidence gaps.

@@ -19,6 +19,7 @@ MODEL_CONFIG = {
     "gpu": ("RF_LAB_", "Qwen/Qwen2.5-1.5B-Instruct", 6, 256),
 }
 ABSTENTION = "INSUFFICIENT_EVIDENCE"
+MIN_BOARD_TERMS = 2
 NUMBER = r"[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?"
 MEASUREMENT = re.compile(
     r"\b(?P<kind>s11(?: log)?(?: magnitude)?|return loss)"
@@ -103,7 +104,10 @@ def lookup_notes(question, notes):
         if score:
             related.append((score, note))
     related.sort(key=lambda item: item[0], reverse=True)
-    return direct, [note for _, note in related[:2]]
+    # A single shared term (for example "vswr" in a noise-figure question) is weak evidence:
+    # Qwen3.5-0.8B answered such questions confidently and wrongly instead of abstaining.
+    strong = [note for score, note in related if score >= MIN_BOARD_TERMS]
+    return direct, [note for _, note in related[:2]], strong[:2]
 
 
 def show_notes(notes):
@@ -153,6 +157,9 @@ def ask_model(base, model, question, notes, timeout, api_key, max_tokens, on_boa
         "max_tokens": max_tokens,
         "temperature": 0.0,
         "stream": False,
+        # llama-server enables thinking by default for hybrid models such as Qwen3.5,
+        # which spends the whole token budget on hidden reasoning and returns no content.
+        "chat_template_kwargs": {"enable_thinking": False},
     }
     headers = {"Content-Type": "application/json", "Accept": "application/json"}
     if api_key:
@@ -252,8 +259,8 @@ def main():
         return 0
 
     with NOTES_PATH.open(encoding="utf-8") as source:
-        direct, related = lookup_notes(question, json.load(source))
-    local_evidence = (direct or related)[:2]
+        direct, related, strong = lookup_notes(question, json.load(source))
+    local_evidence = (direct or strong)[:2]
     if local_evidence:
         status = try_model("board", question, local_evidence)
         if status == "answered":
